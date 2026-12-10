@@ -1,6 +1,10 @@
 Mega.pyFork
 =========
 
+<p align="center">
+  <img src="https://lisa-korea.github.io/Mega.pyFork-logo/logo.PNG" width="600"/>
+</p>
+
 Maintained by [LISA-KOREA](https://github.com/LISA-KOREA) ·
 Telegram: [@NT_BOT_CHANNEL](https://t.me/NT_BOT_CHANNEL)
 
