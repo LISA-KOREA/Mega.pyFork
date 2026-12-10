@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "Mega.pyV2"
+name = "Mega.pyFork"
 version = "2.1.0"
 description = "Python library and CLI for the Mega.nz API (fork of mega.py)"
 readme = { file = "README.md", content-type = "text/markdown" }
@@ -33,9 +33,9 @@ telegram = ["pyrogram>=2.0"]
 dev = ["pytest>=8", "pytest-mock>=3.12", "ruff>=0.5"]
 
 [project.urls]
-Homepage = "https://github.com/LISA-KOREA/Mega.pyV2"
-Source = "https://github.com/LISA-KOREA/Mega.pyV2"
-Issues = "https://github.com/LISA-KOREA/Mega.pyV2/issues"
+Homepage = "https://github.com/LISA-KOREA/Mega.pyFork"
+Source = "https://github.com/LISA-KOREA/Mega.pyFork"
+Issues = "https://github.com/LISA-KOREA/Mega.pyFork/issues"
 
 [project.scripts]
 mega-py = "mega.cli:main"
