@@ -1,4 +1,4 @@
-Mega.pyV2
+Mega.pyFork
 =========
 
 Maintained by [LISA-KOREA](https://github.com/LISA-KOREA) ·
