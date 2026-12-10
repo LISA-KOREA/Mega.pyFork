@@ -20,9 +20,9 @@ Install
 -------
 
 ```bash
-pip install git+https://github.com/LISA-KOREA/Mega.pyV2
+pip install Mega.pyFork
 # optional: Telegram (pyrogram) progress helper
-pip install "Mega.pyV2[telegram] @ git+https://github.com/LISA-KOREA/Mega.pyV2"
+pip install "Mega.pyFork[telegram]"
 ```
 
 The import name is still `mega`.
