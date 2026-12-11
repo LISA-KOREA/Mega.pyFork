@@ -1,8 +1,17 @@
 import pytest
 
-from mega.crypto import (a32_to_base64, base64_to_a32, chunk_mac, decrypt_attr,
-                         encrypt_attr, get_chunks, make_id, random_a32,
-                         str_to_a32, a32_to_str)
+from mega.crypto import (
+    a32_to_base64,
+    a32_to_str,
+    base64_to_a32,
+    chunk_mac,
+    decrypt_attr,
+    encrypt_attr,
+    get_chunks,
+    make_id,
+    random_a32,
+    str_to_a32,
+)
 
 
 @pytest.mark.parametrize('file_size, exp_result', [

@@ -1,7 +1,6 @@
 import pytest
 
-from mega.errors import (MegaError, RequestError, ValidationError,
-                         _CODE_TO_DESCRIPTIONS)
+from mega.errors import _CODE_TO_DESCRIPTIONS, MegaError, RequestError, ValidationError
 
 
 @pytest.mark.parametrize('code, exp_message',

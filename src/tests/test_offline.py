@@ -6,7 +6,7 @@ import os
 import pytest
 
 from mega import Mega, RequestError, TransferCancelled, ValidationError
-from mega.crypto import (base64_to_a32, decrypt_key, random_a32)
+from mega.crypto import base64_to_a32, decrypt_key, random_a32
 
 
 class FakeResponse:
@@ -249,7 +249,7 @@ def test_session_roundtrip(monkeypatch):
     session = mega.export_session()
 
     other = Mega()
-    monkeypatch.setattr(other, 'get_files', lambda: {})
+    monkeypatch.setattr(other, 'get_files', dict)
     other.login_session(json.dumps(session))
     assert (other.sid, other.master_key) == ('SID', (1, 2, 3, 4))
 

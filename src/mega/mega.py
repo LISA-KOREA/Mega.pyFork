@@ -15,11 +15,25 @@ import requests
 from Crypto.Cipher import AES
 from Crypto.Util import Counter
 
-from .crypto import (a32_to_base64, a32_to_str, base64_to_a32,
-                     base64_url_decode, base64_url_encode, chunk_mac,
-                     decrypt_attr, decrypt_key, encrypt_attr, encrypt_key,
-                     get_chunks, make_id, mpi_to_int, prepare_key,
-                     random_a32, str_to_a32, stringhash)
+from .crypto import (
+    a32_to_base64,
+    a32_to_str,
+    base64_to_a32,
+    base64_url_decode,
+    base64_url_encode,
+    chunk_mac,
+    decrypt_attr,
+    decrypt_key,
+    encrypt_attr,
+    encrypt_key,
+    get_chunks,
+    make_id,
+    mpi_to_int,
+    prepare_key,
+    random_a32,
+    str_to_a32,
+    stringhash,
+)
 from .errors import RequestError, TransferCancelled, ValidationError
 
 logger = logging.getLogger(__name__)

@@ -1,6 +1,6 @@
+import os
 import random
 from pathlib import Path
-import os
 
 import pytest
 
@@ -22,7 +22,7 @@ pytestmark = [
 
 @pytest.fixture
 def folder_name():
-    return 'mega.py_testfolder_{0}'.format(random.random())
+    return f'mega.py_testfolder_{random.random()}'
 
 
 @pytest.fixture
