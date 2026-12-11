@@ -4,7 +4,7 @@ Release History
 2.1.0 (2026-12-10)
 ------------------
 
--   Project rebranded as Mega.pyV2, maintained by LISA-KOREA.
+-   Project rebranded as Mega.pyFork, maintained by LISA-KOREA.
 -   Added `mega-py` command line client (`info`, `ls`, `upload`, `download`,
     `link`, `rm`).
 -   Added `export_session()` / `login_session()` to resume a login.
