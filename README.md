@@ -1,22 +1,32 @@
 Mega.pyFork
-=========
+===========
 
 <p align="center">
   <img src="https://lisa-korea.github.io/Mega.pyFork-logo/logo.PNG" width="600"/>
 </p>
 
+[![PyPI](https://img.shields.io/pypi/v/Mega.pyFork)](https://pypi.org/project/Mega.pyFork/)
+[![Python](https://img.shields.io/pypi/pyversions/Mega.pyFork)](https://pypi.org/project/Mega.pyFork/)
+[![CI](https://github.com/LISA-KOREA/Mega.pyFork/actions/workflows/ci.yml/badge.svg)](https://github.com/LISA-KOREA/Mega.pyFork/actions/workflows/ci.yml)
+[![License](https://img.shields.io/pypi/l/Mega.pyFork)](https://github.com/LISA-KOREA/Mega.pyFork/blob/master/LICENSE)
+
 Maintained by [LISA-KOREA](https://github.com/LISA-KOREA) ·
-Telegram: [@NT_BOT_CHANNEL](https://t.me/NT_BOT_CHANNEL)
+Telegram: [@NT_BOT_CHANNEL](https://t.me/NT_BOT_CHANNEL) ·
+[Changelog](https://github.com/LISA-KOREA/Mega.pyFork/blob/master/HISTORY.md)
 
 Python library and command line client for the [Mega.nz](https://mega.nz)
 API. A modernised fork of
 [AsmSafone/mega.py](https://github.com/AsmSafone/mega.py), itself a fork of
 [odwyersoftware/mega.py](https://github.com/odwyersoftware/mega.py).
 
-Supports: login (v1/v2/anonymous), upload, download (with progress and
-cancel), delete, search, sharing/export, rename, move, folders, contacts,
-and importing public links. See `API_INFO.md` for API details and
-`HISTORY.md` for the changelog.
+**Features:** login (v1/v2/anonymous), upload and download with progress and
+cancel support, public file links (new and legacy format), sharing/export,
+rename, move, delete, folders (create, list, recursive upload), contacts,
+importing public files, saved sessions, upload from a URL, and a `mega-py`
+command line tool.
+
+**Not supported yet:** public *folder* links (`mega.nz/folder/...`).
+`download_url()` handles single-file links only.
 
 Requires Python 3.9+.
 
@@ -29,7 +39,8 @@ pip install Mega.pyFork
 pip install "Mega.pyFork[telegram]"
 ```
 
-The import name is still `mega`.
+The import name is `mega`, the same as the original `mega.py` package, so
+install only one of them in an environment.
 
 Quick start
 -----------
@@ -37,15 +48,15 @@ Quick start
 ```python
 from mega import Mega
 
-mega = Mega()
-m = mega.login(email, password)   # or mega.login() for a temporary anonymous account
+client = Mega()
+m = client.login(email, password)   # or client.login() for a temporary anonymous account
 print(m.get_storage_space(mega=True))
 ```
 
 Options (all optional):
 
 ```python
-mega = Mega({
+client = Mega({
     'timeout': 160,         # seconds per request
     'proxy': 'http://user:pass@host:port',
     'max_retries': 8,       # retries on EAGAIN / network errors, with backoff
@@ -68,10 +79,12 @@ files = m.get_files()
 Upload, with progress
 ---------------------
 
+A progress callback receives `(done, total, name)`. Returning `False` from it
+cancels the transfer and raises `TransferCancelled`.
+
 ```python
 def progress(done, total, name):
     print(f'{name}: {done}/{total}')
-    # return False here to cancel the transfer (raises TransferCancelled)
 
 file = m.upload('myfile.doc', progress_callback=progress)
 print(m.get_upload_link(file))
@@ -92,8 +105,9 @@ file = m.find('myfile.doc')
 m.download(file)
 m.download(file, '/home/john/Desktop', 'myfile.zip', progress_callback=progress)
 
-# public links, new (mega.nz/file/id#key) and legacy (mega.nz/#!id!key) formats
-m.download_url('https://mega.nz/file/utYjgSTQ#OM4U3V5v_W4N5edSo0wolg1D5H0fwSrLD3oLnLuS9pc')
+# public file links, new (mega.nz/file/id#key) and legacy (mega.nz/#!id!key)
+url = 'https://mega.nz/file/utYjgSTQ#OM4U3V5v_W4N5edSo0wolg1D5H0fwSrLD3oLnLuS9pc'
+m.download_url(url, '/home/john/Downloads')
 m.get_public_url_info(url)       # {'size': ..., 'name': ...}
 ```
 
@@ -122,14 +136,16 @@ m.add_contact('someone@example.com')
 Use it as a context manager to close the HTTP session when you are done:
 
 ```python
-with Mega() as mega:
-    m = mega.login(email, password)
+with Mega() as client:
+    m = client.login(email, password)
 ```
 
 More features
 -------------
 
 ```python
+import json
+
 # Save/restore a session (skips the slow password key derivation)
 json.dump(m.export_session(), open('session.json', 'w'))
 m = Mega().login_session(json.load(open('session.json')))
@@ -138,6 +154,9 @@ m.list_folder('docs/2026')                    # [(handle, node), ...] sorted by 
 m.upload_folder('./photos', dest=folder)      # recursive
 m.upload_url('https://example.com/a.zip', max_size=2 * 1024**3)
 ```
+
+> **Keep session files private.** A session file gives full access to your
+> account. Never commit it to Git or share it.
 
 Command line
 ------------
@@ -151,6 +170,8 @@ mega-py download 'https://mega.nz/file/ID#KEY' -o ./downloads
 mega-py link docs/report.pdf
 mega-py rm docs/old.txt --permanent
 ```
+
+The `--session` file is a login token: keep it private.
 
 Errors
 ------
@@ -171,7 +192,10 @@ progress = PyrogramProgress(status_message, cancel_event=cancel)
 m.download_url(url, '/downloads', progress_callback=progress)
 ```
 
-Passing `statusdl_msg=status_message` (the pre-2.0 way) still works.
+`PyrogramProgress` is a progress callback `(done, total, name)`. It edits the
+status message at most every 2 seconds and stops the transfer when
+`cancel_event` is set. Passing `statusdl_msg=status_message` (the pre-2.0 way)
+still works.
 
 Development
 -----------
@@ -185,6 +209,8 @@ ruff check src
 Credits & license
 -----------------
 
-Apache-2.0 (see `LICENSE`). Original work by O'Dwyer Software
-(odwyersoftware/mega.py) and the AsmSafone fork; this version is maintained
-by LISA-KOREA. Not affiliated with MEGA Limited.
+Apache-2.0 (see [LICENSE](https://github.com/LISA-KOREA/Mega.pyFork/blob/master/LICENSE)).
+Original work by O'Dwyer Software
+([odwyersoftware/mega.py](https://github.com/odwyersoftware/mega.py)) and the
+AsmSafone fork; this version is maintained by LISA-KOREA. Not affiliated with
+MEGA Limited.
