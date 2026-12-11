@@ -1,6 +1,11 @@
 Release History
 ===============
 
+2.1.2 (2026-12-11)
+------------------
+
+-   README improvements: badges, limitations, corrected examples.
+
 2.1.1 (2026-12-11)
 ------------------
 
