@@ -1,6 +1,11 @@
 Release History
 ===============
 
+2.1.1 (2026-12-11)
+------------------
+
+-   Declared support for Python 3.14 and 3.15 and added them to the CI matrix.
+
 2.1.0 (2026-12-10)
 ------------------
 
