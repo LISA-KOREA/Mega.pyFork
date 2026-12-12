@@ -1,7 +1,7 @@
 """
 Telegram (pyrogram) progress reporting for Mega downloads.
 
-Requires ``pyrogram`` (``pip install mega.py[telegram]``). Usage::
+Requires ``pyrogram`` (``pip install Mega.pyFork[telegram]``). Usage::
 
     from mega.contrib.pyrogram import PyrogramProgress
 
