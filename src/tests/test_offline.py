@@ -363,8 +363,7 @@ def test_parse_folder_url_rejects_garbage():
 
 def _fake_folder():
     """Build an encrypted public folder the way Mega serves it."""
-    from mega.crypto import (a32_to_base64, base64_url_encode, encrypt_attr,
-                             encrypt_key)
+    from mega.crypto import a32_to_base64, base64_url_encode, encrypt_attr, encrypt_key
     folder_key = (1, 2, 3, 4)
     file_key = (5, 6, 7, 8, 9, 10, 11, 12)
 
