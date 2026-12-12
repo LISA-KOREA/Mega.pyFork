@@ -25,8 +25,9 @@ rename, move, delete, folders (create, list, recursive upload), contacts,
 importing public files, saved sessions, upload from a URL, and a `mega-py`
 command line tool.
 
-**Not supported yet:** public *folder* links (`mega.nz/folder/...`).
-`download_url()` handles single-file links only.
+Public *folder* links (`mega.nz/folder/...` and legacy `#F!`) can be listed
+and downloaded recursively, including links to a sub folder or a single file
+inside a folder.
 
 Requires Python 3.9+.
 
@@ -109,6 +110,14 @@ m.download(file, '/home/john/Desktop', 'myfile.zip', progress_callback=progress)
 url = 'https://mega.nz/file/utYjgSTQ#OM4U3V5v_W4N5edSo0wolg1D5H0fwSrLD3oLnLuS9pc'
 m.download_url(url, '/home/john/Downloads')
 m.get_public_url_info(url)       # {'size': ..., 'name': ...}
+
+# public folder links (also legacy mega.nz/#F!id!key)
+folder = 'https://mega.nz/folder/ID#KEY'
+m.list_public_folder(folder)             # [(handle, node), ...]
+m.list_public_folder(folder, 'sub/dir')  # a sub path inside the folder
+m.download_folder_url(folder, '/home/john/Downloads', progress_callback=progress)
+m.download_url(folder)                   # same thing, auto-detected
+m.download_url(folder + '/file/FILEID')  # one file inside the folder
 ```
 
 Find, share, manage
@@ -167,6 +176,8 @@ mega-py --session ~/.mega-session info
 mega-py ls docs
 mega-py upload ./photos --dest backups        # file, folder or http(s) URL
 mega-py download 'https://mega.nz/file/ID#KEY' -o ./downloads
+mega-py ls 'https://mega.nz/folder/ID#KEY'            # list a public folder
+mega-py download 'https://mega.nz/folder/ID#KEY' -o ./downloads   # whole folder
 mega-py link docs/report.pdf
 mega-py rm docs/old.txt --permanent
 ```

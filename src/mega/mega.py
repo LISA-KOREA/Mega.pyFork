@@ -45,6 +45,13 @@ _FILE_URL_RE = re.compile(
     r'(?:/file/(?P<id>[\w-]{8})#(?P<key>[\w,-]+))'
     r'|(?:#!(?P<lid>[\w-]{8})!(?P<lkey>[\w,-]+))')
 _FOLDER_URL_RE = re.compile(r'/folder/[\w-]{8}#|#F!')
+# Public folder links, optionally pointing at a sub folder / file:
+#   https://mega.nz/folder/<id>#<key>[/folder/<id>|/file/<id>]   (current)
+#   https://mega.nz/#F!<id>!<key>[!<subfolder id>]               (legacy)
+_FOLDER_PARSE_RE = re.compile(
+    r'(?:/folder/(?P<id>[\w-]{8})#(?P<key>[\w-]+)'
+    r'(?:/(?P<kind>folder|file)/(?P<sub>[\w-]{8}))?)'
+    r'|(?:#F!(?P<lid>[\w-]{8})!(?P<lkey>[\w-]+)(?:!(?P<lsub>[\w-]{8}))?)')
 _EMAIL_RE = re.compile(r'[^@\s]+@[^@\s]+\.[^@\s]+$')
 
 UPLOAD_CHUNK_RETRIES = 3
@@ -234,7 +241,7 @@ class Mega:
     # ------------------------------------------------------------------
     # Low level API access
     # ------------------------------------------------------------------
-    def _api_request(self, data):
+    def _api_request(self, data, params=None):
         # ensure input data is a list
         if not isinstance(data, list):
             data = [data]
@@ -242,15 +249,17 @@ class Mega:
 
         delay = 2
         for attempt in range(self.max_retries + 1):
-            params = {'id': self.sequence_num}
+            query = {'id': self.sequence_num}
             self.sequence_num += 1
             if self.sid:
-                params['sid'] = self.sid
+                query['sid'] = self.sid
+            if params:
+                query.update(params)
 
             failure = None
             try:
                 response = self._session.post(self.api_url,
-                                              params=params,
+                                              params=query,
                                               data=payload,
                                               timeout=self.timeout)
                 response.raise_for_status()
@@ -300,8 +309,30 @@ class Mega:
             key = match.group('key') or match.group('lkey')
             return f'{file_id}!{key}'
         if _FOLDER_URL_RE.search(url):
-            raise ValidationError('Folder links are not supported here')
+            raise ValidationError(
+                'This is a folder link: use download_folder_url() / '
+                'list_public_folder()')
         raise ValidationError('Url key missing')
+
+    @staticmethod
+    def _is_folder_url(url):
+        return bool(_FOLDER_URL_RE.search(re.sub(r'\s+', '', str(url))))
+
+    def _parse_folder_url(self, url):
+        """
+        Parse a public *folder* url into
+        ``(folder_id, folder_key, sub_kind, sub_id)``; ``sub_kind`` is
+        ``'folder'``, ``'file'`` or ``None``.
+        """
+        url = re.sub(r'\s+', '', str(url))
+        match = _FOLDER_PARSE_RE.search(url)
+        if not match:
+            raise ValidationError('Not a valid folder link')
+        folder_id = match.group('id') or match.group('lid')
+        key = match.group('key') or match.group('lkey')
+        sub_id = match.group('sub') or match.group('lsub')
+        sub_kind = match.group('kind') or ('folder' if sub_id else None)
+        return folder_id, key, sub_kind, sub_id
 
     def _file_url(self, handle, key):
         base = f'{self.schema}://{self.domain}'
@@ -774,8 +805,13 @@ class Mega:
                      statusdl_msg=None, progress_callback=None):
         """
         Download a file by it's public url (``mega.nz/file/..`` or the
-        legacy ``mega.nz/#!..`` style).
+        legacy ``mega.nz/#!..`` style). Public *folder* links are handed to
+        :meth:`download_folder_url`.
         """
+        if self._is_folder_url(url):
+            return self.download_folder_url(
+                url, dest_path, progress_callback=progress_callback,
+                statusdl_msg=statusdl_msg, dest_filename=dest_filename)
         file_id, file_key = self._parse_url(url).split('!')
         return self._download_file(file_handle=file_id,
                                    file_key=file_key,
@@ -793,7 +829,8 @@ class Mega:
                        statusdl_msg=None,
                        progress_callback=None,
                        is_public=False,
-                       file=None):
+                       file=None,
+                       folder_id=None):
         callback = self._resolve_progress(progress_callback, statusdl_msg)
 
         if file is None:
@@ -808,7 +845,9 @@ class Mega:
         else:
             if file.get('t') != 0:
                 raise ValidationError('Only files can be downloaded')
-            file_data = self._api_request({'a': 'g', 'g': 1, 'n': file['h']})
+            file_data = self._api_request(
+                {'a': 'g', 'g': 1, 'n': file['h']},
+                params={'n': folder_id} if folder_id else None)
             k = file['k']
             iv = file['iv']
             meta_mac = file['meta_mac']
@@ -1210,6 +1249,146 @@ class Mega:
             'l': command,
             'i': self.request_id
         })
+
+    # ------------------------------------------------------------------
+    # Public folder links
+    # ------------------------------------------------------------------
+    def _process_public_node(self, node, folder_key):
+        """
+        Decrypt a node of a public folder with the link's folder key.
+
+        A node's ``k`` can hold several ``<handle>:<key>`` entries (some
+        meant for the owner), so each one is tried until the attributes
+        decrypt properly.
+        """
+        if node.get('t') not in (0, 1) or not node.get('k'):
+            return None
+        for part in node['k'].split('/'):
+            if ':' not in part:
+                continue
+            try:
+                key = decrypt_key(base64_to_a32(part.split(':', 1)[1]),
+                                  folder_key)
+                if node['t'] == 0:
+                    if len(key) < 8:
+                        continue
+                    k = (key[0] ^ key[4], key[1] ^ key[5],
+                         key[2] ^ key[6], key[3] ^ key[7])
+                else:
+                    k = key
+                attrs = decrypt_attr(base64_url_decode(node['a']), k)
+            except (ValueError, KeyError, IndexError):
+                continue
+            if not attrs:
+                continue
+            if node['t'] == 0:
+                node['iv'] = key[4:6] + (0, 0)
+                node['meta_mac'] = key[6:8]
+            node['key'] = key
+            node['k'] = k
+            node['a'] = attrs
+            return node
+        return None
+
+    def get_public_folder_files(self, url):
+        """
+        Fetch every node of a public folder link.
+
+        Returns ``(root_id, files)`` where ``files`` maps handle -> node
+        (same shape as :meth:`get_files`, so ``download()`` style helpers
+        work on them) and ``root_id`` is the handle of the folder the link
+        points at (a sub folder if the link has one).
+        """
+        folder_id, key, sub_kind, sub_id = self._parse_folder_url(url)
+        folder_key = base64_to_a32(key)
+        resp = self._api_request({'a': 'f', 'c': 1, 'r': 1},
+                                 params={'n': folder_id})
+        if not isinstance(resp, dict) or 'f' not in resp:
+            raise ValidationError('Unexpected folder response')
+        files = {}
+        for node in resp['f']:
+            done = self._process_public_node(node, folder_key)
+            if done is not None:
+                files[node['h']] = done
+        # The link id is not the node handle of the folder: the root is
+        # the (decrypted) folder whose parent is not part of the listing.
+        roots = [h for h, n in files.items()
+                 if n['t'] == 1 and n.get('p') not in files]
+        if not roots:
+            raise ValidationError('Could not read the folder '
+                                  '(wrong key or folder removed)')
+        root = sub_id if sub_id else roots[0]
+        if root not in files:
+            raise ValidationError('Sub folder / file not found in link')
+        return root, files
+
+    def _public_folder_context(self, url):
+        folder_id = self._parse_folder_url(url)[0]
+        root, files = self.get_public_folder_files(url)
+        return folder_id, root, files
+
+    @staticmethod
+    def _public_children(files, parent):
+        return sorted(((h, n) for h, n in files.items()
+                       if n.get('p') == parent),
+                      key=lambda item: item[1]['a'].get('n', '').lower())
+
+    def list_public_folder(self, url, path=None):
+        """
+        List the direct children of a public folder link as
+        ``(handle, node)`` tuples sorted by name. ``path`` is an optional
+        sub path inside the shared folder (``'sub/dir'``).
+        """
+        _, root, files = self._public_folder_context(url)
+        current = root
+        for part in self._split_path(path or ''):
+            current = self._child_folder(files, current, part)
+            if current is None:
+                raise ValidationError(f'Folder not found: {path}')
+        if files[current]['t'] == 0:
+            return [(current, files[current])]
+        return self._public_children(files, current)
+
+    def download_folder_url(self, url, dest_path=None,
+                            progress_callback=None, statusdl_msg=None,
+                            dest_filename=None):
+        """
+        Download a public folder link recursively, keeping the structure.
+
+        Links pointing at a single file inside a folder
+        (``.../folder/ID#KEY/file/ID``) download just that file.
+        Returns the ``pathlib.Path`` of the created folder (or file).
+        ``progress_callback(done, total, name)`` works like in
+        :meth:`download`; return ``False`` to cancel.
+        """
+        callback = self._resolve_progress(progress_callback, statusdl_msg)
+        folder_id, root, files = self._public_folder_context(url)
+        out_dir = Path(str(dest_path)) if dest_path else Path('.')
+
+        def fetch(node, directory, name=None):
+            return self._download_file(
+                file_handle=None, file_key=None, file=node,
+                dest_path=directory, dest_filename=name,
+                progress_callback=callback, folder_id=folder_id)
+
+        top = files[root]
+        if top['t'] == 0:
+            return fetch(top, out_dir, dest_filename)
+
+        base = out_dir / _safe_filename(dest_filename or top['a']['n'])
+        base.mkdir(parents=True, exist_ok=True)
+
+        def walk(handle, directory):
+            for child_handle, child in self._public_children(files, handle):
+                if child['t'] == 1:
+                    sub = directory / _safe_filename(child['a']['n'])
+                    sub.mkdir(parents=True, exist_ok=True)
+                    walk(child_handle, sub)
+                else:
+                    fetch(child, directory)
+
+        walk(root, base)
+        return base
 
     # ------------------------------------------------------------------
     # Public links
