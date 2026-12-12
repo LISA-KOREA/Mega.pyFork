@@ -1,7 +1,9 @@
 """Offline tests: no network and no Mega account needed."""
+import copy
 import io
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -334,3 +336,111 @@ def test_cli_ls_and_errors(tree_client, capsys):
     assert main(['ls', 'docs'], mega_factory=Factory()) == 0
     assert 'a.txt' in capsys.readouterr().out
     assert main(['rm', 'missing'], mega_factory=Factory()) == 1
+
+
+# ---------------------------------------------------------------------------
+# Public folder links
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize('url, expected', [
+    ('https://mega.nz/folder/abcdefgh#KEY-1',
+     ('abcdefgh', 'KEY-1', None, None)),
+    ('https://mega.nz/folder/abcdefgh#KEY-1/folder/subfold1',
+     ('abcdefgh', 'KEY-1', 'folder', 'subfold1')),
+    ('https://mega.nz/folder/abcdefgh#KEY-1/file/fileid01',
+     ('abcdefgh', 'KEY-1', 'file', 'fileid01')),
+    ('https://mega.nz/#F!abcdefgh!KEY-1', ('abcdefgh', 'KEY-1', None, None)),
+    ('https://mega.nz/#F!abcdefgh!KEY-1!subfold1',
+     ('abcdefgh', 'KEY-1', 'folder', 'subfold1')),
+])
+def test_parse_folder_url(url, expected):
+    assert Mega()._parse_folder_url(url) == expected
+
+
+def test_parse_folder_url_rejects_garbage():
+    with pytest.raises(ValidationError):
+        Mega()._parse_folder_url('https://mega.nz/file/abcdefgh#key')
+
+
+def _fake_folder():
+    """Build an encrypted public folder the way Mega serves it."""
+    from mega.crypto import (a32_to_base64, base64_url_encode, encrypt_attr,
+                             encrypt_key)
+    folder_key = (1, 2, 3, 4)
+    file_key = (5, 6, 7, 8, 9, 10, 11, 12)
+
+    def enc_node(handle, parent, kind, name, key, owner):
+        if kind == 0:
+            k = (key[0] ^ key[4], key[1] ^ key[5], key[2] ^ key[6],
+                 key[3] ^ key[7])
+        else:
+            k = key
+        return {'h': handle, 'p': parent, 't': kind, 'u': 'U',
+                'a': base64_url_encode(encrypt_attr({'n': name}, k)),
+                'k': f'{owner}:' + a32_to_base64(encrypt_key(key, folder_key))}
+
+    nodes = [
+        enc_node('ROOTROOT', 'X', 1, 'shared', folder_key, 'ROOTROOT'),
+        enc_node('SUBSUB01', 'ROOTROOT', 1, 'sub', (4, 3, 2, 1), 'ROOTROOT'),
+        enc_node('FILE0001', 'ROOTROOT', 0, 'a.txt', file_key, 'ROOTROOT'),
+        enc_node('FILE0002', 'SUBSUB01', 0, 'b.txt', file_key, 'ROOTROOT'),
+    ]
+    return a32_to_base64(folder_key), nodes
+
+
+def test_list_public_folder(monkeypatch):
+    key, nodes = _fake_folder()
+    mega = Mega()
+    calls = []
+
+    def fake_api(data, params=None):
+        calls.append((data, params))
+        return {'f': copy.deepcopy(nodes)}
+
+    monkeypatch.setattr(mega, '_api_request', fake_api)
+    url = f'https://mega.nz/folder/ROOTROOT#{key}'
+    assert [n['a']['n'] for _, n in mega.list_public_folder(url)] == [
+        'a.txt', 'sub']
+    assert [h for h, _ in mega.list_public_folder(url, 'sub')] == ['FILE0002']
+    assert calls[0][1] == {'n': 'ROOTROOT'}
+
+
+def test_list_public_folder_wrong_key(monkeypatch):
+    _, nodes = _fake_folder()
+    mega = Mega()
+    monkeypatch.setattr(mega, '_api_request', lambda d, params=None:
+                        {'f': copy.deepcopy(nodes)})
+    with pytest.raises(ValidationError):
+        mega.list_public_folder('https://mega.nz/folder/ROOTROOT#'
+                                'AAAAAAAAAAAAAAAAAAAAAA')
+
+
+def test_download_folder_url_recurses(monkeypatch, tmp_path):
+    key, nodes = _fake_folder()
+    mega = Mega()
+    monkeypatch.setattr(mega, '_api_request', lambda d, params=None:
+                        {'f': copy.deepcopy(nodes)})
+    got = []
+
+    def fake_download(**kw):
+        got.append((kw['file']['h'], Path(kw['dest_path']).relative_to(
+            tmp_path).as_posix(), kw['folder_id']))
+
+    monkeypatch.setattr(mega, '_download_file', fake_download)
+    out = mega.download_url(f'https://mega.nz/folder/ROOTROOT#{key}',
+                            tmp_path)
+    assert out == tmp_path / 'shared'
+    assert sorted(got) == [('FILE0001', 'shared', 'ROOTROOT'),
+                           ('FILE0002', 'shared/sub', 'ROOTROOT')]
+
+
+def test_download_single_file_from_folder(monkeypatch, tmp_path):
+    key, nodes = _fake_folder()
+    mega = Mega()
+    monkeypatch.setattr(mega, '_api_request', lambda d, params=None:
+                        {'f': copy.deepcopy(nodes)})
+    seen = []
+    monkeypatch.setattr(mega, '_download_file',
+                        lambda **kw: seen.append(kw['file']['h']) or 'p')
+    mega.download_url(f'https://mega.nz/folder/ROOTROOT#{key}/file/FILE0002',
+                      tmp_path)
+    assert seen == ['FILE0002']

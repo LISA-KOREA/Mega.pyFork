@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "Mega.pyFork"
-version = "2.1.2"
+version = "2.2.0"
 description = "Python library and CLI for the Mega.nz API (fork of mega.py)"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.9"

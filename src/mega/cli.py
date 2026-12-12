@@ -35,7 +35,8 @@ def build_parser():
 
     sub.add_parser('info', help='show storage usage')
     ls = sub.add_parser('ls', help='list a folder')
-    ls.add_argument('path', nargs='?')
+    ls.add_argument('path', nargs='?',
+                    help='folder path or a public folder link')
     up = sub.add_parser('upload', help='upload a file, folder or http(s) URL')
     up.add_argument('source')
     up.add_argument('--dest', help='destination folder path in Mega')
@@ -83,6 +84,12 @@ def run(args, mega):
         m = mega.login()
         print(m.download_url(args.target, args.output,
                              progress_callback=_progress))
+        return 0
+    if cmd == 'ls' and (args.path or '').startswith(('http://', 'https://')):
+        m = mega.login()
+        for handle, node in m.list_public_folder(args.path):
+            kind = 'f' if node['t'] == 0 else 'd'
+            print(f"{kind} {node.get('s', 0):>12} {node['a']['n']}")
         return 0
     m = _login(args, mega)
     if cmd == 'info':

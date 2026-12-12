@@ -1,6 +1,15 @@
 Release History
 ===============
 
+2.2.0 (2026-12-12)
+------------------
+
+-   Public folder links (`mega.nz/folder/ID#KEY` and legacy `#F!ID!KEY`):
+    new `list_public_folder()`, `get_public_folder_files()` and
+    `download_folder_url()`. `download_url()` now detects folder links
+    (including links to a sub folder or a single file inside a folder).
+-   CLI: `mega-py ls <folder link>` and `mega-py download <folder link>`.
+
 2.1.2 (2026-12-11)
 ------------------
 
